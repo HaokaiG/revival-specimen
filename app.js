@@ -312,8 +312,8 @@ const save=()=>localStorage.proofRows=JSON.stringify(rows),faces={},label=f=>f.l
 function load(f){return faces[f.id]??=new FontFace('F'+f.id,'url('+url(f)+')').load().then(font=>document.fonts.add(font))}
 function options(el,global){
  el.replaceChildren()
- if(!global)el.add(new Option('Follow font',''))
- for(let f of data.items)el.add(new Option(label(f),f.id))
+ if(!global)el.add(new Option(current.style||'Regular',''))
+ for(let f of data.items)if(global||f.id!==current.id)el.add(new Option(label(f),f.id))
 }
 function edit(e,t,fn){e.contentEditable='plaintext-only';e.spellcheck=false;e.textContent=t;e.oninput=()=>fn(e.innerText)}
 function coverageSets(){
@@ -352,7 +352,7 @@ function render(){
  rows.forEach((r,i)=>{
  let art=make('article',$('#rows')),bar=make('div',art,null,'tools'),sel=make('select',bar),e=make('div',art,null,'sample')
  art.classList.toggle("reading",!!r.reading||!!r.blockStyle||phrases.some(p=>p[1]===r.t))
- options(sel,false);sel.options[0].text=current.name;sel.value=r.id||'';sel.title='Select version for this row';sel.setAttribute('aria-label','Font for this row')
+ options(sel,false);sel.value=r.id===current.id?'':r.id||'';sel.title='Select version for this row';sel.setAttribute('aria-label','Font for this row')
  const summary=btn(art,'',()=>{openTools(art);art.focus({preventScroll:true})})
  summary.className='row-summary'
  summary.title='Show specimen controls'
@@ -417,7 +417,7 @@ function render(){
  const compact=r.reading&&phoneView.matches?[['Reading sample',r.t]]:r.reading?
   [['Creation',0],['Paris',1],['Ruth',2],['Córdoba',3],['Night train',4],['Still waters',5],['Print',6],['Field notes',7],['Travel',8]].map(([name,j])=>[name,readingText[j]]):
   [...titles.slice(0,3).map(t=>[t,t]),...phrases]
- for(const [name,text] of compact)addChoice(picker,name,text,r.reading)
+ for(const [name,text] of compact)addChoice(picker,name===current.name?'Typeface name':name,text,r.reading)
  if(!r.reading&&titles.slice(3,10).includes(r.t))addChoice(picker,r.t,r.t)
  addChoice(picker,'Ligatures',tests.find(t=>t[0]==='Ligatures in words')[1],true,'both')
  if(setsForFont.length)addChoice(picker,'All glyphs',setsForFont[0][1],true,'both')
