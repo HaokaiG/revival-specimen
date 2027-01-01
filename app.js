@@ -602,7 +602,7 @@ function grid(){
 let glyphFrame
 function measureGlyphFrame(font,rows){
  const u=font.upm
- // Gogoltha's named RoboFont guides differ from the exported OS/2 values.
+ // Golgotha's named RoboFont guides differ from the exported OS/2 values.
  const bounds=new Map(rows.filter(g=>g[1]&&g[4]).map(g=>[g[1],g[4]]))
  const measure=(letters,edge)=>[...letters].map(c=>bounds.get(c)?.[edge]).find(v=>edge===3?v>0:v<0)
  const fallback=[measure('lhkbd',3),measure('HIEFTL',3),measure('xzvw',3),measure('pqygj',1)]
@@ -778,7 +778,7 @@ function theme(mode){
 }
 theme(localStorage.proofPalette||'white')
 async function start(){
- const font={id:'gogoltha',url:'./Gogoltha.otf',ext:'otf',name:'Gogoltha',style:'Regular',upm:1000,live:true,rows:await fetch('./glyphs.json').then(r=>r.json())}
+ const font={id:'golgotha',url:'./Golgotha.otf',ext:'otf',name:'Golgotha',style:'Regular',upm:1000,live:true,rows:await fetch('./glyphs.json').then(r=>r.json())}
  data={items:[font],current:font.id}
  for(const row of rows)delete row.id
  await show(font.id)

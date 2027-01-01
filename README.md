@@ -1,8 +1,8 @@
-# Gogoltha specimen
+# Golgotha specimen
 
 [Open the interactive specimen](https://haokaig.github.io/revival-specimen/)
 
-Explore Gogoltha, edit specimen text, inspect merged glyph outlines or print an A4 proof. Fonts selected with Upload font are processed in the visitor’s browser tab. Reload to return to Gogoltha.
+Explore Golgotha, edit specimen text, inspect merged glyph outlines or print an A4 proof. Fonts selected with Upload font are processed in the visitor’s browser tab. Reload to return to Golgotha.
 
 ## Local preview
 
