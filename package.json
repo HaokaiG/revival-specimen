@@ -1,0 +1,17 @@
+{
+  "name": "revival-pages",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "build": "esbuild fonts.mjs --bundle --minify --global-name=LocalFonts --outfile=fonts.js && cp node_modules/pathkit-wasm/bin/pathkit.* ."
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "fontkit": "^3.1.1",
+    "pathkit-wasm": "^1.0.0",
+    "unicode-properties": "2.0.2"
+  },
+  "private": true
+}
