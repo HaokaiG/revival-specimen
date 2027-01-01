@@ -538,37 +538,30 @@ function unicode(c){return c?'U+'+c.codePointAt(0).toString(16).padStart(4,'0').
 const referenceOrder={"Uppercase": "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "Lowercase": "abcdefghijklmnopqrstuvwxyz", "Uppercase accents": "\u00c1\u00c0\u0102\u00c2\u00c5\u00c4\u00c3\u0104\u0100\u00c6\u01fc\u0106\u0108\u010c\u010a\u00c7\u010e\u0110\u00d0\u00c9\u00c8\u0114\u00ca\u011a\u00cb\u0116\u0118\u0112\u011e\u011c\u0120\u0122\u0124\u0126\u00cd\u00cc\u012c\u00ce\u00cf\u0128\u0130\u012e\u012a\u0132\u0134\u0136\u0139\u013d\u013b\u0141\u013f\u0143\u0147\u00d1\u0145\u014a\u00d3\u00d2\u014e\u00d4\u00d6\u0150\u00d5\u00d8\u01fe\u014c\u0152\u0154\u0158\u0156\u015a\u015c\u0160\u015e\u0218\u1e9e\u0164\u0162\u021a\u0166\u00da\u00d9\u016c\u00db\u016e\u00dc\u0170\u0168\u0172\u016a\u1e82\u1e80\u0174\u1e84\u00dd\u1ef2\u0176\u0178\u0179\u017d\u017b\u00de", "Lowercase accents": "\u00e1\u00e0\u0103\u00e2\u00e5\u00e4\u00e3\u0105\u0101\u00e6\u01fd\u0107\u0109\u010d\u010b\u00e7\u010f\u0111\u00f0\u00e9\u00e8\u0115\u00ea\u011b\u00eb\u0117\u0119\u0113\u011f\u011d\u0121\u0123\u0125\u0127\u00ed\u00ec\u012d\u00ee\u00ef\u0129\u012f\u012b\u0133\u0131\u0135\u0137\u013a\u013e\u013c\u0142\u0140\u0144\u0148\u00f1\u0146\u014b\u00f3\u00f2\u014f\u00f4\u00f6\u0151\u00f5\u00f8\u01ff\u014d\u0153\u0138\u0155\u0159\u0157\u015b\u015d\u0161\u015f\u0219\u00df\u0165\u0163\u021b\u0167\u00fa\u00f9\u016d\u00fb\u016f\u00fc\u0171\u0169\u0173\u016b\u1e83\u1e81\u0175\u1e85\u00fd\u1ef3\u0177\u00ff\u017a\u017e\u017c\u00fe", "Numerals": "0123456789", "Currency & math": "$\u00a2\u00a3\u00a5\u0e3f\u20a3\u20bd\u20ba\u20a6\u20a7\u20a9\u20ac\u20b9\u20b1\u20ab\u0192+\u2212\u00f7\u00d7=<>#%\u2030\u00a4\u00b1\u00ac\u03bc", "Superscript": "\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079", "Subscript": "\u2080\u2081\u2082\u2083\u2084\u2085\u2086\u2087\u2088\u2089", "Ordinals": "\u00aa\u00ba", "Standard ligatures": "", "Discretionary ligatures": "", "Ligatures": "\ufb00\ufb03\ufb04\ufb01\ufb02", "Punctuation & symbols": "&@()[]{}/|\\!\u00a1?\u00bf\u00b7\u2022-\u2013\u2014~_.,:;\u2026'\"\u2018\u2019\u201c\u201d\u201a\u201e\u2039\u203a\u00ab\u00bb\u00b0^*\u2020\u2021\u00a7\u00b6\u00a9\u00ae\u2122\u00a6", "Prebuilt fractions": "\u00bd\u2153\u2154\u00bc\u00be\u215b\u215c\u215d\u215e", "Arrows": "\u2190\u2191\u2192\u2193\u2194\u2195\u2196\u2197\u2198\u2199", "Marks": "\u00b4`\u02d8\u02c6\u02c7\u00a8\u02d9\u02dd\u00af\u02da\u02dc\u00b8\u02db", "Other": ""}
 let categories=Object.keys(referenceOrder)
 function fontCategories(rows){
+ const used=[...new Set(rows.map(category))]
  const scripts=[...new Set(rows.map(g=>g[7]).filter(Boolean))].sort()
  const order=Object.keys(referenceOrder)
  order.splice(order.indexOf('Numerals'),0,...scripts)
  order.splice(order.indexOf('Ligatures'),0,'Required ligatures','Contextual ligatures','Historical ligatures')
- return [...new Set(order)]
+ order.splice(order.indexOf('Numerals'),0,'Small caps','Letter alternates','Alternates')
+ order.splice(order.indexOf('Superscript'),0,'Old-style numerals','Lining numerals','Tabular numerals','Proportional numerals','Numerators','Denominators')
+ return [...new Set([...order,...used])].filter(k=>used.includes(k))
 }
 const ligatureGroups=Object.fromEntries(tests.filter(([label])=>['Standard ligatures','Discretionary ligatures'].includes(label)).map(([label,text])=>[label,text.split(' ')]))
-const featureGroups=[['liga','Standard ligatures'],['dlig','Discretionary ligatures'],['rlig','Required ligatures'],['clig','Contextual ligatures'],['hlig','Historical ligatures']]
 const categoryCache=new WeakMap()
 function category(g){
- if(!categoryCache.has(g))categoryCache.set(g,classifyGlyph(g))
+ if(!categoryCache.has(g))categoryCache.set(g,LocalFonts.classifyGlyph(g,referenceOrder))
  return categoryCache.get(g)
 }
-function classifyGlyph([n,c,w,p,b,lig,tags=[],script]){
- for(const [tag,group] of featureGroups)if(tags.includes(tag))return group
- if(lig && current.live){
-  for(const [label,sequences] of Object.entries(ligatureGroups))if(sequences.includes(lig))return label
- }
- if(lig)return 'Ligatures'
- if(script)return script
- if(c)for(const key of categories)if(referenceOrder[key]?.includes(c))return key
- if(/[\p{Sc}\p{Sm}]/u.test(c))return 'Currency & math'
- if(/\p{Lu}/u.test(c))return 'Uppercase accents'
- if(/\p{Ll}/u.test(c))return 'Lowercase accents'
- if(/\p{N}/u.test(c))return 'Numerals'
- if(/\p{M}|\p{Sk}/u.test(c))return 'Marks'
- if(/\p{P}|\p{S}/u.test(c))return 'Punctuation & symbols'
- return 'Other'
-}
 function rank(g,kind){
- if(ligatureGroups[kind])return ligatureGroups[kind].indexOf(g[5])
+ const place=ligatureGroups[kind]?.indexOf(g[5])??-1
+ if(place>=0)return place
+ const digit=g[8]?.base||g[0].split('.')[0]
+ if(/numerals|numerators|denominators|superscript|subscript/i.test(kind)){
+  const number='zero one two three four five six seven eight nine'.split(' ').findIndex(d=>digit.toLowerCase().startsWith(d))
+  if(number>=0)return number
+  if(/^[0-9]$/.test(digit))return Number(digit)
+ }
  const i=g[1]?(referenceOrder[kind]||'').indexOf(g[1]):-1
  return i<0?10000:i
 }
@@ -582,7 +575,7 @@ function grid(){
  const q=$('#search').value,cat=$('#group').value,gr=$('#grid');gr.replaceChildren();shown=[];cells=[]
  for(let kind of categories){
   if(cat&&cat!==kind)continue
-  let subset=glyphs.filter(g=>category(g)===kind&&(!q||g[1]===q||q.length>1&&(g[0]+' '+g[5]+' '+unicode(g[1])).toLowerCase().includes(q.toLowerCase())))
+  let subset=glyphs.filter(g=>category(g)===kind&&(!q||g[1]===q||q.length>1&&(g[0]+' '+g[5]+' '+(g[8]?.base||'')+' '+unicode(g[1])).toLowerCase().includes(q.toLowerCase())))
   if(!subset.length)continue
   subset.sort((a,b)=>rank(a,kind)-rank(b,kind)||(a[1]||a[5]||a[0]).localeCompare(b[1]||b[5]||b[0],'en'))
   make('h3',gr,kind)
@@ -622,7 +615,7 @@ function measureGlyphFrame(font,rows){
 let drawingVersion='',mergedDrawings=null
 async function loadMergedDrawings(id){
  const font=data.items.find(f=>f.id===id)
- return font.live?fetch('./merged.json').then(r=>r.json()):LocalFonts.merge(font.rows)
+ return font.live?fetch('./merged.json?v=ac83c3b2').then(r=>r.json()):LocalFonts.merge(font.rows)
 }
 function showConstruction(svgNode,name,scale){
  const outline=svgNode.querySelector('path')
@@ -812,7 +805,7 @@ function theme(mode){
 }
 theme(localStorage.proofPalette||'white')
 async function start(){
- const font={id:'golgotha',url:'./Golgotha.otf',ext:'otf',name:'Golgotha',style:'Regular',upm:1000,live:true,rows:await fetch('./glyphs.json').then(r=>r.json())}
+ const font={id:'golgotha',url:'./Golgotha.otf?v=ac83c3b2',ext:'otf',name:'Golgotha',style:'Regular',upm:1000,live:true,rows:await fetch('./glyphs.json?v=ac83c3b2').then(r=>r.json())}
  data={items:[font],current:font.id}
  for(const row of rows)delete row.id
  await show(font.id)

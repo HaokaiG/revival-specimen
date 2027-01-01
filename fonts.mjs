@@ -1,27 +1,74 @@
 import {create} from 'fontkit'
 import {getScript} from 'unicode-properties'
 const standard=new Set(['Common','Inherited','Latin','Unknown'])
+// Fontkit represents some OpenType arrays as lazy arrays, others as plain arrays.
+const at=(a,i)=>a?.get ? a.get(i) : a?.[i]
 function substitutions(font,chars){
- const map=new Map(),g=font.GSUB
- for(const {tag,feature} of g?.featureList||[]){
-  if(!['liga','dlig','rlig','clig','hlig'].includes(tag))continue
-  for(const idx of feature.lookupListIndexes){
-   for(const raw of g.lookupList.get(idx).subTables){
+ const map=new Map(),seen=new Set(),classes=new Uint8Array(font.numGlyphs)
+ try{
+  const def=font.GDEF?.glyphClassDef
+  if(def?.classValueArray)classes.set(def.classValueArray,def.startGlyph)
+  for(const r of def?.classRangeRecord||[])classes.fill(r.class,r.start,r.end+1)
+ }catch{ /* A broken optional table should not discard usable outlines. */ }
+ function add(id,inputs,tag,ligature=false){
+  if(!id||id>=font.numGlyphs)return
+  let item=map.get(id)
+  if(!item)map.set(id,item={tags:new Set(),inputs,ligature})
+  if(ligature&&!item.ligature){item.inputs=inputs;item.ligature=true}
+  item.tags.add(tag)
+ }
+ function visit(g,index,tag){
+  const key=tag+':'+index
+  if(seen.has(key))return
+  seen.add(key)
+  const lookup=at(g.lookupList,index)
+  for(const raw of lookup?.subTables||[]){
+   try{
     const t=raw.extension||raw
-    if(!t.ligatureSets)continue
-    const ids=t.coverage.glyphs||[]
-    if(!ids.length)for(const r of t.coverage.rangeRecords||[])for(let j=r.start;j<=r.end;j++)ids.push(j)
-    ids.forEach((id,i)=>{
-     for(const l of t.ligatureSets.get(i)||[]){
-      const parts=[id,...l.components].map(x=>chars.get(x))
-      const row=map.get(l.glyph)||[parts.every(Boolean)?parts.join(''):'',[]]
-      row[1].push(tag);map.set(l.glyph,row)
-     }
-    })
-   }
+    const follow=rule=>{for(const r of rule?.lookupRecords||[])visit(g,r.lookupListIndex,tag)}
+    follow(t)
+    for(const set of t.ruleSets||t.chainRuleSets||t.classSet||t.chainClassSet||[])
+     for(const rule of set||[])follow(rule)
+    function read(id,i){
+     if(t.ligatureSets){
+      for(const l of at(t.ligatureSets,i)||[])add(l.glyph,[id,...l.components],tag,true)
+     }else if(t.deltaGlyphID!=null)add((id+t.deltaGlyphID)&65535,[id],tag)
+     else if(t.substitute)add(at(t.substitute,i),[id],tag)
+     else if(t.alternateSet||t.sequences)
+      for(const out of at(t.alternateSet||t.sequences,i)||[])add(out,[id],tag)
+    }
+    t.coverage?.glyphs?.forEach(read)
+    for(const r of t.coverage?.rangeRecords||[])
+     for(let id=r.start;id<=r.end&&id<font.numGlyphs;id++)read(id,r.startCoverageIndex+id-r.start)
+   }catch{ /* Keep results from other subtables. */ }
   }
  }
- return map
+ try{
+  const g=font.GSUB
+  for(const {tag,feature} of g?.featureList||[])
+   for(const idx of feature.lookupListIndexes)try{visit(g,idx,tag)}catch{}
+ }catch{ /* Glyph names and Unicode remain available without GSUB. */ }
+ function source(id,depth=0){
+  if(depth>8)return ''
+  const c=chars.get(id)
+  if(c&&!/\p{Co}/u.test(c))return c
+  const item=map.get(id)
+  if(!item||item.inputs.length>32)return ''
+  let text=''
+  for(const part of item.inputs){
+   const value=source(part,depth+1)
+   if(!value||text.length+value.length>64)return ''
+   text+=value
+  }
+  return text
+ }
+ return id=>{
+  const item=map.get(id),tags=[...item?.tags||[]]
+  const text=item?.inputs.map(i=>source(i))||[]
+  const base=text.every(Boolean)?text.join(''):''
+  const ligature=!!item?.ligature||classes[id]===2
+  return [item?.ligature?base:'',tags,{base,ligature,gdef:classes[id]}]
+ }
 }
 export function parse(bytes){
  const font=create(new Uint8Array(bytes))
@@ -29,18 +76,21 @@ export function parse(bytes){
  const chars=new Map(),rows=[]
  for(const cp of font.characterSet){
   const id=font.glyphForCodePoint(cp).id
-  if(!chars.has(id))chars.set(id,String.fromCodePoint(cp))
+  // Prefer the Greek letter over its compatibility alias when both share one outline.
+  const existing=chars.get(id)
+  if(!existing||/[\p{Co}\p{Cc}]/u.test(existing)||(existing==='µ'&&cp===0x3bc))chars.set(id,String.fromCodePoint(cp))
  }
- let lig=new Map()
- try{lig=substitutions(font,chars)}catch{ /* Optional GSUB data may be incomplete. */ }
+ const info=substitutions(font,chars)
  for(let id=1;id<font.numGlyphs;id++){
-  const char=chars.get(id)||''
+  const char=chars.get(id)||'', [lig,tags,meta]=info(id)
+  const value=char&&!/\p{Co}/u.test(char)?char:meta.base
+  const script=value?getScript(value.codePointAt(0)):''
+  const extra=[lig,tags,standard.has(script)?'':script,meta]
   try{
   const g=font.getGlyph(id),b=g.bbox
-  const script=char?getScript(char.codePointAt(0)):''
   const bounds=[b.minX,b.minY,b.maxX,b.maxY]
-  rows.push([g.name||'gid'+id,char,g.advanceWidth,g.path.toSVG(),bounds.every(Number.isFinite)?bounds:null,...(lig.get(id)||['',[]]),standard.has(script)?'':script])
-  }catch{rows.push(['gid'+id,char,0,'',null,'',[],''])}
+  rows.push([g.name||'gid'+id,char,g.advanceWidth,g.path.toSVG(),bounds.every(Number.isFinite)?bounds:null,...extra])
+  }catch{rows.push(['gid'+id,char,0,'',null,...extra])}
  }
  const o=font['OS/2']||{}
  return {rows,name:font.fullName||font.familyName||'Local font',style:font.subfamilyName||'Regular',upm:font.unitsPerEm,metrics:[o.sTypoAscender||font.ascent,o.sCapHeight||font.capHeight,o.sxHeight||font.xHeight,o.sTypoDescender||font.descent]}
@@ -69,3 +119,4 @@ export async function merge(rows){
  }
  return output
 }
+export {classifyGlyph} from './categories.mjs'
