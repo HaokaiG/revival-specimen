@@ -107,7 +107,7 @@ const readingProofs=[
 ]
 samples.splice(1,0,['Reading sizes',readingProofs])
 const readingText=readingProofs.map(pair=>pair[1])
-const columnCount = px => ({24:2,16:1,14:3,12:2,10:3,8:2}[px]||1)
+const columnCount = px => ({24:2,18:3,16:1,14:3,12:2,10:3,8:2}[px]||1)
 const phrases=[
  ['First light','The first light fell on the water. By noon, the hills were gold.',92],
  ['À Paris','À la fenêtre, Éloïse a fermé les yeux. Au loin, les cloches de Paris sonnaient déjà.',72],
@@ -273,6 +273,11 @@ if(!localStorage.revivalSingle16){
  for(const r of rows)if(r.reading&&+r.z===16)r.cols=1
  localStorage.proofRows=JSON.stringify(rows)
  localStorage.revivalSingle16='1'
+}
+if(!localStorage.revivalThree18){
+ for(const r of rows)if(r.reading&&+r.z===18){r.cols=3;r.autoCols=true}
+ localStorage.proofRows=JSON.stringify(rows)
+ localStorage.revivalThree18='1'
 }
 // Narrow windows use fewer columns until the reader chooses a count explicitly.
 const phoneView=matchMedia('(max-width: 619px)')
