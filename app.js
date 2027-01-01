@@ -304,11 +304,11 @@ function updateReadingVisibility(){
   const sample=article.querySelector('.sample')
   const px=sample.style.fontSize
   const paragraph=article.matches('.reading')||phrases.some(p=>p[1]===sample.textContent)
-  article.hidden=!!(phoneView.matches&&paragraph&&px&&seen.has(px))
-  if(paragraph)seen.add(px)
+  article.hidden=!!(phoneView.matches&&!article.dataset.imported&&paragraph&&px&&seen.has(px))
+  if(paragraph&&!article.dataset.imported)seen.add(px)
  }
 }
-const save=()=>localStorage.proofRows=JSON.stringify(rows),faces={},label=f=>f.label||f.name,url=f=>f.url
+const save=()=>localStorage.proofRows=JSON.stringify(rows.filter(r=>!r.imported)),faces={},label=f=>f.label||f.name,url=f=>f.url
 function load(f){return faces[f.id]??=new FontFace('F'+f.id,'url('+url(f)+')').load().then(font=>document.fonts.add(font))}
 function options(el,global){
  el.replaceChildren()
@@ -351,6 +351,7 @@ function render(){
  $('#rows').replaceChildren()
  rows.forEach((r,i)=>{
  let art=make('article',$('#rows')),bar=make('div',art,null,'tools'),sel=make('select',bar),e=make('div',art,null,'sample')
+ if(r.imported)art.dataset.imported=r.imported
  art.classList.toggle("reading",!!r.reading||!!r.blockStyle||phrases.some(p=>p[1]===r.t))
  options(sel,false);sel.value=r.id===current.id?'':r.id||'';sel.title='Select version for this row';sel.setAttribute('aria-label','Font for this row')
  const summary=btn(art,'',()=>{openTools(art);art.focus({preventScroll:true})})
@@ -596,7 +597,7 @@ function grid(){
  }
  $('#count').textContent=shown.length+(shown.length===1?' glyph':' glyphs')
  if(shown.length)detail(Math.max(0,shown.findIndex(g=>g[0]===selectedName)))
- else{make('p',gr,'No matching glyphs');$('#big').replaceChildren();$('#gname').textContent=''}
+ else{make('p',gr,glyphs.length?'No matching glyphs':'This font is available in Specimens. Its glyph outlines could not be read.');$('#big').replaceChildren();$('#gname').textContent=''}
 }
 // Keep the same coordinate system across every selection and filter in a build.
 let glyphFrame
@@ -739,21 +740,54 @@ function status(s){$('#state').textContent=s}
 $('#family').onchange=e=>{show(e.target.value);status('')}
 $('#versions').onchange=async e=>{await show(e.target.value);$('#glyphs').scrollIntoView()}
 $('#upload').onclick=()=>$('#files').click()
+let uploadNumber=0
+async function readFont(file){
+ const id='local'+(++uploadNumber),ext=file.name.split('.').pop().toLowerCase()
+ const bytes=await file.arrayBuffer()
+ const f={id,ext,name:file.name.replace(/\.[^.]+$/,''),style:'Regular',upm:1000,rows:[]}
+ // Let the browser render a font even when its optional outline data cannot be parsed.
+ const face=new FontFace('F'+id,bytes)
+ await face.load()
+ try{Object.assign(f,LocalFonts.parse(bytes))}catch(err){console.warn('Glyph preview unavailable',err)}
+ f.url=URL.createObjectURL(file)
+ document.fonts.add(face)
+ faces[id]=Promise.resolve(face)
+ return f
+}
 async function upload(list){
- if(busy)return
+ if(!list.length)return
+ if(busy){status('Please wait for the current files to finish.');return}
  busy=true
+ const failures=[],texts=[],fonts=[]
  try{
   for(const file of list){
-   if(!file.size||file.size>24000000)throw Error('Choose a font under 24 MB.')
-   status('Reading font…')
-   const f=LocalFonts.parse(await file.arrayBuffer())
-   Object.assign(f,{id:crypto.randomUUID().replaceAll('-',''),url:URL.createObjectURL(file),ext:file.name.split('.').pop()})
-   await load(f)
-   data.items.unshift(f)
-   await show(f.id)
-   status('')
+   status('Reading '+file.name+'…')
+   try{
+    if(!file.size){failures.push(file.name+' is empty');continue}
+    if(/\.txt$/i.test(file.name)||file.type==='text/plain'&&!/\.(otf|ttf|woff2?)$/i.test(file.name)){
+     const bytes=new Uint8Array(await file.arrayBuffer())
+     const enc=bytes[0]===255&&bytes[1]===254?'utf-16le':bytes[0]===254&&bytes[1]===255?'utf-16be':'utf-8'
+     const t=new TextDecoder(enc).decode(bytes).replace(/\r\n?/g,'\n')
+     if(!t.trim()){failures.push(file.name+' is empty');continue}
+     texts.push({imported:String(++uploadNumber),t,z:24,reading:true,cols:1,lh:1.35,ls:0,kern:true,liga:true,dlig:false})
+    }else{
+     fonts.push(await readFont(file))
+    }
+   }catch(err){console.warn(err);failures.push('Cannot open '+file.name)}
   }
- }catch(e){console.warn(e);status('Cannot open font. Try another font file.')}
+  if(!current)await ready
+  if(fonts.length){
+   data.items.unshift(...fonts)
+   for(const r of rows)delete r.id
+  }
+  rows.push(...texts)
+  const last=fonts.at(-1)
+  if(last)await show(last.id)
+  else if(texts.length)render()
+  if(texts.length)document.querySelector('[data-imported="'+texts[0].imported+'"]')?.scrollIntoView({block:'center'})
+  if(last&&!last.rows.length)failures.push('Text preview only')
+  status(failures.join(' · '))
+ }catch(err){console.warn(err);status('Could not display the selection.')}
  finally{busy=false}
 }
 $('#files').onchange=async e=>{await upload([...e.target.files]);e.target.value=''}
@@ -784,7 +818,7 @@ async function start(){
  await show(font.id)
  if(location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView()
 }
-start().catch(e=>{console.error(e);status('Could not load the specimen. Please refresh.')})
+const ready=start().catch(e=>{console.error(e);status('Could not load the specimen. Please refresh.')})
 
 // Build from the current edited text and selected font versions at print time.
 function printSheets(){

@@ -31,12 +31,16 @@ export function parse(bytes){
   const id=font.glyphForCodePoint(cp).id
   if(!chars.has(id))chars.set(id,String.fromCodePoint(cp))
  }
- const lig=substitutions(font,chars)
+ let lig=new Map()
+ try{lig=substitutions(font,chars)}catch{ /* Optional GSUB data may be incomplete. */ }
  for(let id=1;id<font.numGlyphs;id++){
-  const g=font.getGlyph(id),char=chars.get(id)||'',b=g.bbox
+  const char=chars.get(id)||''
+  try{
+  const g=font.getGlyph(id),b=g.bbox
   const script=char?getScript(char.codePointAt(0)):''
   const bounds=[b.minX,b.minY,b.maxX,b.maxY]
   rows.push([g.name||'gid'+id,char,g.advanceWidth,g.path.toSVG(),bounds.every(Number.isFinite)?bounds:null,...(lig.get(id)||['',[]]),standard.has(script)?'':script])
+  }catch{rows.push(['gid'+id,char,0,'',null,'',[],''])}
  }
  const o=font['OS/2']||{}
  return {rows,name:font.fullName||font.familyName||'Local font',style:font.subfamilyName||'Regular',upm:font.unitsPerEm,metrics:[o.sTypoAscender||font.ascent,o.sCapHeight||font.capHeight,o.sxHeight||font.xHeight,o.sTypoDescender||font.descent]}
