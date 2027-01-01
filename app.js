@@ -303,7 +303,7 @@ function updateReadingVisibility(){
   if(paragraph)seen.add(px)
  }
 }
-const save=()=>localStorage.proofRows=JSON.stringify(rows),faces={},label=f=>f.label||f.name+' · '+new Date(f.time).toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}),url=f=>f.url
+const save=()=>localStorage.proofRows=JSON.stringify(rows),faces={},label=f=>f.label||f.name,url=f=>f.url
 function load(f){return faces[f.id]??=new FontFace('F'+f.id,'url('+url(f)+')').load().then(font=>document.fonts.add(font))}
 function options(el,global){
  el.replaceChildren()
@@ -597,7 +597,7 @@ function grid(){
 let glyphFrame
 function measureGlyphFrame(font,rows){
  const u=font.upm
- // Revival's named RoboFont guides differ from the exported OS/2 values.
+ // Gogoltha's named RoboFont guides differ from the exported OS/2 values.
  const bounds=new Map(rows.filter(g=>g[1]&&g[4]).map(g=>[g[1],g[4]]))
  const measure=(letters,edge)=>[...letters].map(c=>bounds.get(c)?.[edge]).find(v=>edge===3?v>0:v<0)
  const fallback=[measure('lhkbd',3),measure('HIEFTL',3),measure('xzvw',3),measure('pqygj',1)]
@@ -773,7 +773,7 @@ function theme(mode){
 }
 theme(localStorage.proofPalette||'white')
 async function start(){
- const font={id:'revival',url:'./Revival.otf',ext:'otf',name:'Revival_06',style:'Regular',upm:1000,live:true,rows:await fetch('./glyphs.json').then(r=>r.json())}
+ const font={id:'gogoltha',url:'./Gogoltha.otf',ext:'otf',name:'Gogoltha',style:'Regular',upm:1000,live:true,rows:await fetch('./glyphs.json').then(r=>r.json())}
  data={items:[font],current:font.id}
  for(const row of rows)delete row.id
  await show(font.id)
