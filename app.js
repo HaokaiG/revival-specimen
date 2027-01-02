@@ -308,7 +308,7 @@ function updateReadingVisibility(){
  }
 }
 const save=()=>localStorage.proofRows=JSON.stringify(rows.filter(r=>!r.imported)),faces={},label=f=>f.label||f.name,url=f=>f.url
-function load(f){return faces[f.id]??=new FontFace('F'+f.id,'url('+url(f)+')').load().then(font=>document.fonts.add(font))}
+function load(f){return faces[f.id]??=new FontFace('F'+f.id,'url('+url(f)+')').load().then(font=>{document.fonts.add(font);return font})}
 function options(el,global){
  el.replaceChildren()
  if(!global)el.add(new Option(current.style||'Regular',''))
@@ -625,7 +625,7 @@ function measureGlyphFrame(font,rows){
 let drawingVersion='',mergedDrawings=null
 async function loadMergedDrawings(id){
  const font=data.items.find(f=>f.id===id)
- return font.live?fetch('./merged.json?v=7881801d').then(r=>r.json()):LocalFonts.merge(font.rows)
+ return font.drawings??(font.live?fetch('./merged.json?v=7881801d').then(r=>r.json()):LocalFonts.merge(font.rows))
 }
 function showConstruction(svgNode,name,scale){
  const outline=svgNode.querySelector('path')
@@ -737,6 +737,8 @@ async function show(id){
  categories=fontCategories(g)
  current=f;glyphs=g;glyphFrame=measureGlyphFrame(f,g);document.body.style.setProperty('--face','F'+f.id);options($('#family'),true);$('#family').value=f.id;options($('#versions'),true);$('#versions').value=f.id
  $('#download').href=url(f);$('#download').download=f.name+'.'+f.ext
+ $('#sync').disabled=false
+ $('#sync').title=f.live?'Refresh published Golgotha':'Choose a revised font file'
  render();updateCategories();grid()
 }
 function status(s){$('#state').textContent=s}
@@ -756,6 +758,50 @@ async function readFont(file){
  document.fonts.add(face)
  faces[id]=Promise.resolve(face)
  return f
+}
+async function updateFont(file){
+ const font=current,button=$('#sync')
+ button.disabled=true
+ status('Updating…')
+ try{
+  let next,face
+  if(font.live){
+   const version=Date.now()
+   const get=async path=>{
+    const res=await fetch('./'+path+'?refresh='+version,{cache:'no-store'})
+    if(!res.ok)throw Error(path)
+    return res
+   }
+   const [binary,rows,drawings]=await Promise.all([
+    get('Golgotha.otf').then(r=>r.blob()),get('glyphs.json').then(r=>r.json()),get('merged.json').then(r=>r.json())
+   ])
+   face=await new FontFace('F'+font.id,await binary.arrayBuffer()).load()
+   next={...font,url:URL.createObjectURL(binary),rows,drawings}
+  }else{
+   next=await readFont(file)
+   face=await faces[next.id]
+   delete faces[next.id]
+   document.fonts.delete(face)
+   face.family='F'+font.id
+   next.id=font.id
+  }
+  const previous=await faces[font.id]
+  document.fonts.add(face)
+  document.fonts.delete(previous)
+  faces[font.id]=Promise.resolve(face)
+  if(font.url.startsWith('blob:'))URL.revokeObjectURL(font.url)
+  Object.assign(font,next)
+  drawingVersion=''
+  await show(current.id)
+  status('Font updated')
+ }catch(error){console.error(error);status('Update failed. Try again.')}
+ finally{button.disabled=false}
+}
+$('#sync').onclick=()=>current.live?updateFont():$('#replacement').click()
+$('#replacement').onchange=e=>{
+ const file=e.target.files[0]
+ e.target.value=''
+ if(file)updateFont(file)
 }
 async function upload(list){
  if(!list.length)return
