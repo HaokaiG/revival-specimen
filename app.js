@@ -633,7 +633,7 @@ function measureGlyphFrame(font,rows){
  return {metrics,top:top+.035*u,bot:bot-.035*u,width}
 }
 let drawingVersion='',mergedDrawings=null
-const loadOriginalDrawings=()=>fetch('./merged.json?v=7881801d').then(r=>r.json()).catch(()=>null)
+const loadOriginalDrawings=()=>fetch('./merged.json?v=ba07dda2').then(r=>r.json()).catch(()=>null)
 async function loadMergedDrawings(id){
  const font=data.items.find(f=>f.id===id)
  if(font.saved)return LocalFonts.merge(font.rows)
@@ -1009,7 +1009,7 @@ function theme(mode){
 }
 theme(localStorage.proofPalette||'white')
 async function start(){
- const font={id:'golgotha',url:'./Golgotha.otf?v=7881801d',ext:'otf',name:'Golgotha',style:'Regular',upm:1000,live:true,rows:await fetch('./glyphs.json?v=7881801d').then(r=>r.json())}
+ const font={id:'golgotha',url:'./Golgotha.otf?v=ba07dda2',ext:'otf',name:'Golgotha',style:'Regular',upm:1000,live:true,rows:await fetch('./glyphs.json?v=ba07dda2').then(r=>r.json())}
  // Keep the original download and outlines tied to the face loaded in this tab.
  const [binary,drawings]=await Promise.all([fetch(font.url).then(r=>r.blob()),loadOriginalDrawings()])
  font.digest=await fingerprint(binary)
