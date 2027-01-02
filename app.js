@@ -616,7 +616,7 @@ function measureGlyphFrame(font,rows){
 let drawingVersion='',mergedDrawings=null
 async function loadMergedDrawings(id){
  const font=data.items.find(f=>f.id===id)
- return font.live?fetch('./merged.json?v=8e06cfe7').then(r=>r.json()):LocalFonts.merge(font.rows)
+ return font.live?fetch('./merged.json?v=6bea7cc0').then(r=>r.json()):LocalFonts.merge(font.rows)
 }
 function showConstruction(svgNode,name,scale){
  const outline=svgNode.querySelector('path')
@@ -806,7 +806,7 @@ function theme(mode){
 }
 theme(localStorage.proofPalette||'white')
 async function start(){
- const font={id:'golgotha',url:'./Golgotha.otf?v=8e06cfe7',ext:'otf',name:'Golgotha',style:'Regular',upm:1000,live:true,rows:await fetch('./glyphs.json?v=8e06cfe7').then(r=>r.json())}
+ const font={id:'golgotha',url:'./Golgotha.otf?v=6bea7cc0',ext:'otf',name:'Golgotha',style:'Regular',upm:1000,live:true,rows:await fetch('./glyphs.json?v=6bea7cc0').then(r=>r.json())}
  data={items:[font],current:font.id}
  for(const row of rows)delete row.id
  await show(font.id)
