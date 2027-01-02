@@ -157,3 +157,5 @@ article:focus{outline:none}
  #outline{transition:background-color 160ms ease-in-out}
  #outline::before{transition:transform 160ms ease-in-out,background-color 160ms ease-in-out}
 }
+
+#watch[hidden],#watchNote:empty{display:none}#watchNote:not(:empty){margin:-10px 0 18px;line-height:1.35;overflow-wrap:anywhere}

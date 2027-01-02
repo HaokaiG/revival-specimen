@@ -520,6 +520,12 @@ function render(){
   if(!r.z)pixels.textContent=e.style.fontSize
   fitReading();save();if(!rendering)updateReadingVisibility()
  }
+ art.refreshFace=()=>{
+  options(sel,false)
+  sel.value=r.id===current.id?'':r.id||''
+  measured=''
+  apply()
+ }
  art.fit=()=>{if(!r.reading&&phrases.some(p=>p[1]===r.t))return apply();{e.style.columnCount=columnsFor(r);bar.querySelectorAll('[data-key=cols]').forEach(b=>b.setAttribute('aria-pressed',String(columnsFor(r))===b.dataset.value))}fit();if(!r.z)pixels.textContent=e.style.fontSize;fitReading()};sel.onchange=async()=>{r.id=sel.value;if(r.id)await load(data.items.find(f=>f.id===r.id));apply()}
  if(r.id)load(data.items.find(f=>f.id===r.id)).then(()=>{apply()})
  apply()
@@ -630,6 +636,7 @@ let drawingVersion='',mergedDrawings=null
 const loadOriginalDrawings=()=>fetch('./merged.json?v=7881801d').then(r=>r.json()).catch(()=>null)
 async function loadMergedDrawings(id){
  const font=data.items.find(f=>f.id===id)
+ if(font.saved)return LocalFonts.merge(font.rows)
  return font.drawings??(font.live?loadOriginalDrawings():LocalFonts.merge(font.rows))
 }
 function showConstruction(svgNode,name,scale){
@@ -734,21 +741,27 @@ $('#glyphs').onkeydown=e=>{if(e.target.matches('input,select'))return
  if(delta){e.preventDefault();stepGlyph(delta);if(e.target.closest('#grid'))cells[index].focus({preventScroll:true})}}
 $('#search').oninput=$('#group').onchange=grid
 $('#outline').onchange=()=>{if(shown.length)detail(index)}
-async function show(id){
+async function show(id,refreshRows=false){
  let turn=++epoch,f=data.items.find(x=>x.id===id)||data.items.find(x=>x.id===data.current)||data.items[0]
  let [g]=await Promise.all([f.rows,load(f)])
  if(turn!==epoch)return
- if(current?.id!==f.id){$('#search').value='';$('#group').value=''}
+ if(current?.id!==f.id&&!(f.familyKey&&f.familyKey===(current?.familyKey||current?.id))){$('#search').value='';$('#group').value=''}
  categories=fontCategories(g)
  current=f;glyphs=g;glyphFrame=measureGlyphFrame(f,g);document.body.style.setProperty('--face','F'+f.id);options($('#family'),true);$('#family').value=f.id;options($('#versions'),true);$('#versions').value=f.id
  $('#download').href=url(f);$('#download').download=f.name+'.'+f.ext
  $('#sync').disabled=false
- $('#sync').title=f.live?'Refresh published Golgotha':'Choose a revised font file'
- render();updateCategories();grid()
+ $('#sync').title=(follow||(f.saved&&localPreview))?'Check for a new save':f.live&&!f.saved?'Refresh published Golgotha':'Choose a revised font file'
+ if(refreshRows){
+  rendering=true
+  try{document.querySelectorAll('#rows article').forEach(art=>art.refreshFace())}
+  finally{rendering=false}
+  updateReadingVisibility()
+ }else render()
+ updateCategories();grid()
 }
 function status(s){$('#state').textContent=s}
-$('#family').onchange=e=>{show(e.target.value);status('')}
-$('#versions').onchange=async e=>{await show(e.target.value);$('#glyphs').scrollIntoView()}
+$('#family').onchange=e=>{if(follow)stopWatching();show(e.target.value);status('')}
+$('#versions').onchange=async e=>{if(follow)stopWatching();await show(e.target.value);$('#glyphs').scrollIntoView()}
 $('#upload').onclick=()=>$('#files').click()
 let uploadNumber=0
 async function readFont(file){
@@ -764,13 +777,136 @@ async function readFont(file){
  faces[id]=Promise.resolve(face)
  return f
 }
+// A local preview reads only its own server. The public site needs a file
+// explicitly selected in this tab and never contacts a loopback service.
+const localPreview=['127.0.0.1','localhost'].includes(location.hostname)&&location.port==='8765'
+let follow=null,readingSave=false,watchTimer
+async function fingerprint(blob){
+ const digest=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())
+ return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')
+}
+async function acceptVersion(font,next){
+ const family=font.familyKey||font.id
+ const versions=data.items.filter(f=>(f.familyKey||f.id)===family)
+ next.familyKey=family
+ next.revision=versions.length+1
+ for(const f of versions){
+  f.label=f.name+' · '+(f===versions[0]?'Previous · ':'')+'v'+(f.revision||1)
+ }
+ next.label=next.name+' · Latest · v'+next.revision
+ data.items.unshift(next)
+ if(next.live)data.current=next.id
+ // Let the active font change without losing the reader's place.
+ const visible=[...document.querySelectorAll('#rows article')].find(a=>a.getBoundingClientRect().bottom>90)
+ const top=visible?.getBoundingClientRect().top
+ const row=visible?.specimen
+ await show(next.id,next.saved===true)
+ const anchor=[...document.querySelectorAll('#rows article')].find(a=>a.specimen===row)
+ if(anchor)scrollBy(0,anchor.getBoundingClientRect().top-top)
+}
+function watchUI(){
+ $('#watch').hidden=!localPreview&&!window.showOpenFilePicker
+ $('#watch').textContent=follow?'Stop following saves':localPreview?'Follow saved project':'Follow font file…'
+ $('#watchNote').textContent=follow?(follow.handle?.name||'RoboFont / Glyphs')+' · Following saves in this tab.':
+ localPreview?'Follows the latest saved project on this Mac.':window.showOpenFilePicker?'Select an OTF, TTF, WOFF or WOFF2 to preview changes when the file is replaced.':''
+}
+function stopWatching(){
+ clearInterval(watchTimer)
+ follow=null
+ watchUI()
+}
+async function readSave(force=false){
+ const source=follow
+ if(!source||readingSave||busy||!current)return
+ if(!force&&document.hidden)return
+ readingSave=true
+ try{
+  let file,stamp,digest,editor
+  if(source.handle){
+   file=await source.handle.getFile()
+   stamp=file.lastModified+'-'+file.size
+   if(!force&&source.stamp===stamp&&!source.failed)return
+   digest=await fingerprint(file)
+  }else{
+   const get=async path=>{
+    const res=await fetch(path,{cache:'no-store',headers:{'X-Proof':'1'}})
+    if(!res.ok)throw Error('Preview unavailable')
+    return res
+   }
+   const meta=await (await get('./saved.json')).json()
+   if(source!==follow)return
+   if(meta.message){source.failed=true;status(meta.message);return}
+   editor=meta.editor
+   digest=stamp=meta.version
+   if(!force&&source.stamp===stamp&&!source.failed)return
+   if(source.digest!==digest){
+    file=new File([await (await get('./saved.otf')).blob()],'Golgotha Live.otf')
+    if(await fingerprint(file)!==digest)return
+   }
+  }
+  if(source!==follow)return
+  if(source.digest===digest){
+   source.stamp=stamp
+   if(force||source.failed)status('Already up to date')
+   source.failed=false
+   return
+  }
+  const fresh=await readFont(file)
+  if(source!==follow){
+   document.fonts.delete(await faces[fresh.id]);delete faces[fresh.id];URL.revokeObjectURL(fresh.url)
+   return
+  }
+  fresh.digest=digest
+  fresh.saved=true
+  fresh.live=editor==='RoboFont'||/^Golgotha( |$)/i.test(fresh.name)
+  if(editor==='RoboFont')fresh.name='Golgotha'
+  if(source.latest){
+   await acceptVersion(source.latest,fresh)
+  }else{
+   fresh.label=fresh.name+' · Saved'
+   data.items.unshift(fresh)
+   for(const row of rows)delete row.id
+   await show(fresh.id)
+  }
+  source.latest=fresh
+  source.digest=digest
+  source.stamp=stamp
+  source.failed=false
+  status((editor||'File')+' · '+new Date().toLocaleTimeString())
+ }catch(err){
+  if(source!==follow)return
+  source.failed=true
+  status(source.handle?'Waiting for a readable font':'Waiting for local preview')
+  if(err.name==='NotAllowedError'){stopWatching();status('Select the file again')}
+ }finally{readingSave=false}
+}
+function startWatching(handle){
+ stopWatching()
+ follow={handle}
+ watchUI()
+ watchTimer=setInterval(()=>readSave(),1800)
+ return readSave(true)
+}
+$('#watch').onclick=async()=>{
+ if(follow){stopWatching();status('Following stopped');return}
+ try{
+  const [handle]=localPreview?[]:await window.showOpenFilePicker({
+   types:[{description:'Font',accept:{'font/otf':['.otf','.ttf','.woff','.woff2']}}],multiple:false
+  })
+  $('aside').hidden=true
+  await startWatching(handle)
+ }catch(err){if(err.name!=='AbortError')status('Could not open the file')}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)readSave()})
+watchUI()
+
 async function updateFont(file){
  const font=current,button=$('#sync')
  button.disabled=true
  status('Updating…')
  try{
   let next
-  if(font.live){
+  if(font.live&&!font.saved){
    const version=Date.now()
    const get=async path=>{
     const res=await fetch('./'+path+'?refresh='+version,{cache:'no-store'})
@@ -780,28 +916,33 @@ async function updateFont(file){
    const [binary,rows,drawings]=await Promise.all([
     get('Golgotha.otf').then(r=>r.blob()),get('glyphs.json').then(r=>r.json()),get('merged.json').then(r=>r.json())
    ])
+   const digest=await fingerprint(binary)
+   const latest=data.items.find(item=>item.live&&!item.saved)
+   if(digest===latest.digest){
+    if(current!==latest)await show(latest.id)
+    status('No new published font')
+    return
+   }
    const id='published'+(++uploadNumber)
-   next={...font,id,url:URL.createObjectURL(binary),rows,drawings}
+   next={...font,id,digest,url:URL.createObjectURL(binary),rows,drawings}
    await load(next)
   }else{
+   const digest=await fingerprint(file)
+   if(digest===font.digest){status('File unchanged');return}
    next=await readFont(file)
+   next.digest=digest
   }
-  const family=font.familyKey||font.id
-  const versions=data.items.filter(f=>(f.familyKey||f.id)===family)
-  next.familyKey=family
-  next.revision=versions.length+1
-  for(const f of versions){
-   f.label=f.name+' · '+(f===versions[0]?'Previous · ':'')+'v'+(f.revision||1)
-  }
-  next.label=next.name+' · Latest · v'+next.revision
-  data.items.unshift(next)
-  if(next.live)data.current=next.id
-  await show(next.id)
+  await acceptVersion(font,next)
   status('Font updated')
  }catch(error){console.error(error);status('Update failed. Try again.')}
  finally{button.disabled=false}
 }
-$('#sync').onclick=()=>current.live?updateFont():$('#replacement').click()
+$('#sync').onclick=()=>{
+ if(follow)return readSave(true)
+ if(current.live&&!current.saved)return updateFont()
+ if(current.saved&&localPreview)return startWatching()
+ $('#replacement').click()
+}
 $('#replacement').onchange=e=>{
  const file=e.target.files[0]
  e.target.value=''
@@ -824,12 +965,15 @@ async function upload(list){
      if(!t.trim()){failures.push(file.name+' is empty');continue}
      texts.push({imported:String(++uploadNumber),t,z:24,reading:true,cols:1,lh:1.35,ls:0,kern:true,liga:true,dlig:false})
     }else{
-     fonts.push(await readFont(file))
+     const incoming=await readFont(file)
+     incoming.digest=await fingerprint(file)
+     fonts.push(incoming)
     }
    }catch(err){console.warn(err);failures.push('Cannot open '+file.name)}
   }
   if(!current)await ready
   if(fonts.length){
+   if(follow)stopWatching()
    data.items.unshift(...fonts)
    for(const r of rows)delete r.id
   }
@@ -868,11 +1012,13 @@ async function start(){
  const font={id:'golgotha',url:'./Golgotha.otf?v=7881801d',ext:'otf',name:'Golgotha',style:'Regular',upm:1000,live:true,rows:await fetch('./glyphs.json?v=7881801d').then(r=>r.json())}
  // Keep the original download and outlines tied to the face loaded in this tab.
  const [binary,drawings]=await Promise.all([fetch(font.url).then(r=>r.blob()),loadOriginalDrawings()])
+ font.digest=await fingerprint(binary)
  font.url=URL.createObjectURL(binary)
  font.drawings=drawings
  data={items:[font],current:font.id}
  for(const row of rows)delete row.id
  await show(font.id)
+ if(localPreview)await startWatching()
  if(location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView()
 }
 const ready=start().catch(e=>{console.error(e);status('Could not load the specimen. Please refresh.')})
