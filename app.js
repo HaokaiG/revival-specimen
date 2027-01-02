@@ -286,23 +286,22 @@ function columnsFor(r){
  if(!r.autoCols||!r.reading)return r.cols
  return Math.min(r.cols,innerWidth<620?1:innerWidth<960?2:3)
 }
-function sortSpecimens(){
+let initialLayout=!savedRows||!localStorage.fixedSpecimenOrder
+function setInitialOrder(){
  const host=$('#rows')
  const size=a=>parseFloat(a.querySelector('.sample').style.fontSize)
  const ordered=[...host.children].sort((a,b)=>size(b)-size(a))
- ordered.forEach((a,i)=>{
-  if(host.children[i]!==a)(host.moveBefore||host.insertBefore).call(host,a,host.children[i])
- })
+ rows=ordered.map(a=>a.specimen)
+ host.replaceChildren(...ordered)
+ save()
+ localStorage.fixedSpecimenOrder='1'
+ initialLayout=false
 }
-$('#rows').addEventListener('change',sortSpecimens)
-$('#rows').addEventListener('focusout',e=>{
- if(e.target.matches('.sample'))requestAnimationFrame(sortSpecimens)
-})
 function updateReadingVisibility(){
  const seen=new Set()
  for(const article of document.querySelectorAll('#rows article')){
   const sample=article.querySelector('.sample')
-  const px=sample.style.fontSize
+  const px=article.specimen.initialSize??=sample.style.fontSize
   const paragraph=article.matches('.reading')||phrases.some(p=>p[1]===sample.textContent)
   article.hidden=!!(phoneView.matches&&!article.dataset.imported&&paragraph&&px&&seen.has(px))
   if(paragraph&&!article.dataset.imported)seen.add(px)
@@ -349,8 +348,9 @@ function render(){
  rendering=true
  const setsForFont=coverageSets()
  $('#rows').replaceChildren()
- rows.forEach((r,i)=>{
+ rows.forEach(r=>{
  let art=make('article',$('#rows')),bar=make('div',art,null,'tools'),sel=make('select',bar),e=make('div',art,null,'sample')
+ art.specimen=r
  if(r.imported)art.dataset.imported=r.imported
  art.classList.toggle("reading",!!r.reading||!!r.blockStyle||phrases.some(p=>p[1]===r.t))
  options(sel,false);sel.value=r.id===current.id?'':r.id||'';sel.title='Select version for this row';sel.setAttribute('aria-label','Font for this row')
@@ -455,9 +455,9 @@ function render(){
  }
  const oldFigures=()=>r.onum??Boolean((r.id||current.id)==='golgotha')
   for(let tag of ['kern','liga','dlig','onum','tnum']){let b=btn(bar,tag,()=>{r[tag]=!(tag==="onum"?oldFigures():r[tag]);apply()});b.dataset.tag=tag;if(tag==='onum')b.title='Old-style numerals';if(tag==='tnum')b.title='Tabular numerals'}
- btn(bar,'Fit',()=>{r.z=null;apply();sortSpecimens()})
- btn(bar,'＋',()=>{rows.splice(i+1,0,{...r});save();render()}).title='Duplicate row'
- btn(bar,'×',()=>{rows.splice(i,1);save();render()}).title='Remove row'
+ btn(bar,'Fit',()=>{r.z=null;apply()})
+ btn(bar,'＋',()=>{rows.splice(rows.indexOf(r)+1,0,{...r});save();render()}).title='Duplicate row'
+ btn(bar,'×',()=>{rows.splice(rows.indexOf(r),1);save();render()}).title='Remove row'
  edit(e,r.t,t=>{r.t=t;reflectText();apply()})
  function fit(){if(r.z)return;e.style.columnCount=1;e.style.fontSize='100px';e.style.whiteSpace='pre';e.style.width='max-content';let v=Math.max(6,Math.min(600,Math.floor(99.6*art.clientWidth/Math.max(1,e.offsetWidth))));e.style.width='';e.style.whiteSpace='';e.style.columnCount=columnsFor(r);size.sync(v);e.style.fontSize=v+'px'}
  // Measure the typeset paragraph itself. Only built-in reading proofs adapt.
@@ -516,17 +516,17 @@ function render(){
   if(!r.z)pixels.textContent=e.style.fontSize
   fitReading();save();if(!rendering)updateReadingVisibility()
  }
- art.fit=()=>{if(!r.reading&&phrases.some(p=>p[1]===r.t))return apply();{e.style.columnCount=columnsFor(r);bar.querySelectorAll('[data-key=cols]').forEach(b=>b.setAttribute('aria-pressed',String(columnsFor(r))===b.dataset.value))}fit();if(!r.z)pixels.textContent=e.style.fontSize;fitReading()};sel.onchange=async()=>{r.id=sel.value;if(r.id)await load(data.items.find(f=>f.id===r.id));apply();sortSpecimens()}
- if(r.id)load(data.items.find(f=>f.id===r.id)).then(()=>{apply();sortSpecimens()})
+ art.fit=()=>{if(!r.reading&&phrases.some(p=>p[1]===r.t))return apply();{e.style.columnCount=columnsFor(r);bar.querySelectorAll('[data-key=cols]').forEach(b=>b.setAttribute('aria-pressed',String(columnsFor(r))===b.dataset.value))}fit();if(!r.z)pixels.textContent=e.style.fontSize;fitReading()};sel.onchange=async()=>{r.id=sel.value;if(r.id)await load(data.items.find(f=>f.id===r.id));apply()}
+ if(r.id)load(data.items.find(f=>f.id===r.id)).then(()=>{apply()})
  apply()
  })
- rendering=false;sortSpecimens();updateReadingVisibility()
+ rendering=false;if(initialLayout)setInitialOrder();updateReadingVisibility()
  document.querySelectorAll('#rows article.reading').forEach(a=>a.fit())
  const ref=[...document.querySelectorAll('#rows .reading .sample')].find(el=>el.style.fontSize==='16px')
  if(ref)heightObserver.observe(ref)
 }
 phoneView.addEventListener('change',()=>render())
-onresize=()=>{document.querySelectorAll('article').forEach(a=>a.fit());sortSpecimens();updateReadingVisibility()}
+onresize=()=>{document.querySelectorAll('article').forEach(a=>a.fit());updateReadingVisibility()}
 function svg(el,g,large){
  let [n,ch,w,path,bounds]=g,u=current.upm,b=bounds||[0,0,w,0],l=Math.min(0,b[0])-.09*u,r=Math.max(w,b[2])+.09*u,top=Math.max(.86*u,b[3])+.04*u,bot=Math.min(-.24*u,b[1])-.04*u
  let s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox',[l,-top,r-l,top-bot].join(' '));el.append(s)
@@ -800,7 +800,7 @@ onscroll=()=>{for(let s of document.querySelectorAll('section'))if(s.getBounding
 $('#menu').onclick=()=>$('aside').hidden=!$('aside').hidden
 document.addEventListener('click',e=>{if(!e.target.closest('aside,#menu'))$('aside').hidden=true})
 $('#print').onclick=()=>print();$('#add').onclick=()=>{rows.unshift({...defaults()[0],t:'New specimen'});render();scrollTo(0,0);$('.sample').focus();$('aside').hidden=true}
-$('#reset').onclick=()=>{if(confirm('Replace your specimen rows with the defaults?')){rows=defaults();render();$('aside').hidden=true}}
+$('#reset').onclick=()=>{if(confirm('Replace your specimen rows with the defaults?')){rows=defaults();initialLayout=true;render();$('aside').hidden=true}}
 const themeButton=$('#theme')
 const palettes=['white','black']
 const paletteNames=['black on white','white on black']
