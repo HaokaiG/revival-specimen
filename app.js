@@ -314,7 +314,7 @@ const save=()=>localStorage.proofRows=JSON.stringify(rows.filter(r=>!r.imported)
 function load(f){return faces[f.id]??=new FontFace('F'+f.id,'url('+url(f)+')').load().then(font=>{document.fonts.add(font);return font})}
 function options(el,global){
  el.replaceChildren()
- if(!global)el.add(new Option(current.style||'Regular',''))
+ if(!global)el.add(new Option(current.label||current.style||'Regular',''))
  for(let f of data.items)if(global||f.id!==current.id)el.add(new Option(label(f),f.id))
 }
 function edit(e,t,fn){e.contentEditable='plaintext-only';e.spellcheck=false;e.textContent=t;e.oninput=()=>fn(e.innerText)}
@@ -457,7 +457,7 @@ function render(){
   size.sync(r.z||100);lineHeight.sync(r.lh)
   reflectText();apply()
  }
- const oldFigures=()=>r.onum??Boolean((r.id||current.id)==='golgotha')
+ const oldFigures=()=>r.onum??Boolean(data.items.find(f=>f.id===(r.id||current.id))?.live)
   for(let tag of ['kern','liga','dlig','onum','tnum']){let b=btn(bar,tag,()=>{r[tag]=!(tag==="onum"?oldFigures():r[tag]);apply()});b.dataset.tag=tag;if(tag==='onum')b.title='Old-style numerals';if(tag==='tnum')b.title='Tabular numerals'}
  btn(bar,'Fit',()=>{r.z=null;apply()})
  btn(bar,'＋',()=>{rows.splice(rows.indexOf(r)+1,0,{...r});save();render()}).title='Duplicate row'
@@ -505,7 +505,7 @@ function render(){
   }
  }
  function apply(){
-  styleName.textContent=r.id?sel.selectedOptions[0]?.textContent||current.name:(current.style|| (current.live?'Regular':current.name))
+  styleName.textContent=r.id?sel.selectedOptions[0]?.textContent||current.name:(current.label||current.style|| (current.live?'Regular':current.name))
   if(r.z)pixels.textContent=r.z+'px'
   e.classList.toggle('cap-accents',/[À-ÝĀ-Ž]/u.test(r.t)&&/[^A-Z]/u.test(r.t)&&!r.reading)
   e.style.textAlign=r.align;e.style.columnCount=columnsFor(r)
@@ -627,9 +627,10 @@ function measureGlyphFrame(font,rows){
  return {metrics,top:top+.035*u,bot:bot-.035*u,width}
 }
 let drawingVersion='',mergedDrawings=null
+const loadOriginalDrawings=()=>fetch('./merged.json?v=7881801d').then(r=>r.json()).catch(()=>null)
 async function loadMergedDrawings(id){
  const font=data.items.find(f=>f.id===id)
- return font.drawings??(font.live?fetch('./merged.json?v=7881801d').then(r=>r.json()):LocalFonts.merge(font.rows))
+ return font.drawings??(font.live?loadOriginalDrawings():LocalFonts.merge(font.rows))
 }
 function showConstruction(svgNode,name,scale){
  const outline=svgNode.querySelector('path')
@@ -768,7 +769,7 @@ async function updateFont(file){
  button.disabled=true
  status('Updating…')
  try{
-  let next,face
+  let next
   if(font.live){
    const version=Date.now()
    const get=async path=>{
@@ -779,24 +780,23 @@ async function updateFont(file){
    const [binary,rows,drawings]=await Promise.all([
     get('Golgotha.otf').then(r=>r.blob()),get('glyphs.json').then(r=>r.json()),get('merged.json').then(r=>r.json())
    ])
-   face=await new FontFace('F'+font.id,await binary.arrayBuffer()).load()
-   next={...font,url:URL.createObjectURL(binary),rows,drawings}
+   const id='published'+(++uploadNumber)
+   next={...font,id,url:URL.createObjectURL(binary),rows,drawings}
+   await load(next)
   }else{
    next=await readFont(file)
-   face=await faces[next.id]
-   delete faces[next.id]
-   document.fonts.delete(face)
-   face.family='F'+font.id
-   next.id=font.id
   }
-  const previous=await faces[font.id]
-  document.fonts.add(face)
-  document.fonts.delete(previous)
-  faces[font.id]=Promise.resolve(face)
-  if(font.url.startsWith('blob:'))URL.revokeObjectURL(font.url)
-  Object.assign(font,next)
-  drawingVersion=''
-  await show(current.id)
+  const family=font.familyKey||font.id
+  const versions=data.items.filter(f=>(f.familyKey||f.id)===family)
+  next.familyKey=family
+  next.revision=versions.length+1
+  for(const f of versions){
+   f.label=f.name+' · '+(f===versions[0]?'Previous · ':'')+'v'+(f.revision||1)
+  }
+  next.label=next.name+' · Latest · v'+next.revision
+  data.items.unshift(next)
+  if(next.live)data.current=next.id
+  await show(next.id)
   status('Font updated')
  }catch(error){console.error(error);status('Update failed. Try again.')}
  finally{button.disabled=false}
@@ -866,6 +866,10 @@ function theme(mode){
 theme(localStorage.proofPalette||'white')
 async function start(){
  const font={id:'golgotha',url:'./Golgotha.otf?v=7881801d',ext:'otf',name:'Golgotha',style:'Regular',upm:1000,live:true,rows:await fetch('./glyphs.json?v=7881801d').then(r=>r.json())}
+ // Keep the original download and outlines tied to the face loaded in this tab.
+ const [binary,drawings]=await Promise.all([fetch(font.url).then(r=>r.blob()),loadOriginalDrawings()])
+ font.url=URL.createObjectURL(binary)
+ font.drawings=drawings
  data={items:[font],current:font.id}
  for(const row of rows)delete row.id
  await show(font.id)
