@@ -106,6 +106,7 @@ const readingProofs=[
  ['Travel journal',complete(bilingual[7][1],stories[2][1],stories[8][1],bilingual[3][1])]
 ]
 samples.splice(1,0,['Reading sizes',readingProofs])
+const numbersInText='At 6:45 on Friday, 28 September 1973, the first ferry left Pier 4 with 89 passengers, 16 bicycles and a piano. The crossing usually took 35 minutes, but a fog bank held us 2 miles offshore until 8:10. By then the café had sold 74 cups of coffee at 25¢ each and all 48 rolls. On the back of my ticket, No. 003817, I worked out that the coffee alone had brought in $18.50. My sister, aged 9, pointed out that I’d counted the captain twice. We reached the island at 8:52, just in time to see the No. 7 bus pull away. The next one was due at 11:20. A sign above the taxi stand offered a 10% discount for groups of 6 or more, so we found 4 other passengers and split the $12 fare. The piano went on ahead in a blue 1968 Ford.'
 const readingText=readingProofs.map(pair=>pair[1])
 const columnCount = px => ({24:2,18:3,16:1,14:3,12:2,10:3,8:2}[px]||1)
 const phrases=[
@@ -415,11 +416,12 @@ function render(){
   choices.push({name,text,block,features})
   parent.append(option)
  }
- const compact=r.reading&&phoneView.matches?[['Reading sample',r.t]]:r.reading?
+ const compact=r.reading&&phoneView.matches?[['Reading sample',r.t===numbersInText?readingText[0]:r.t]]:r.reading?
   [['Creation',0],['Paris',1],['Ruth',2],['Córdoba',3],['Night train',4],['Still waters',5],['Print',6],['Field notes',7],['Travel',8]].map(([name,j])=>[name,readingText[j]]):
   [...titles.slice(0,3).map(t=>[t,t]),...phrases]
  for(const [name,text] of compact)addChoice(picker,name===current.name?'Typeface name':name,text,r.reading)
  if(!r.reading&&titles.slice(3,10).includes(r.t))addChoice(picker,r.t,r.t)
+ if(r.reading)addChoice(picker,'Numbers in text',numbersInText,true)
  addChoice(picker,'Ligatures',tests.find(t=>t[0]==='Ligatures in words')[1],true,'both')
  if(setsForFont.length)addChoice(picker,'All glyphs',setsForFont[0][1],true,'both')
  const custom=new Option('Your text','custom')
