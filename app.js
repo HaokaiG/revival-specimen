@@ -453,7 +453,8 @@ function render(){
   size.sync(r.z||100);lineHeight.sync(r.lh)
   reflectText();apply()
  }
- for(let tag of ['kern','liga','dlig']){let b=btn(bar,tag,()=>{r[tag]=!r[tag];apply()});b.dataset.tag=tag}
+ const oldFigures=()=>r.onum??Boolean((r.id||current.id)==='golgotha')
+  for(let tag of ['kern','liga','dlig','onum']){let b=btn(bar,tag,()=>{r[tag]=!(tag==="onum"?oldFigures():r[tag]);apply()});b.dataset.tag=tag;if(tag==='onum')b.title='Old-style numerals'}
  btn(bar,'Fit',()=>{r.z=null;apply();sortSpecimens()})
  btn(bar,'＋',()=>{rows.splice(i+1,0,{...r});save();render()}).title='Duplicate row'
  btn(bar,'×',()=>{rows.splice(i,1);save();render()}).title='Remove row'
@@ -506,8 +507,8 @@ function render(){
   e.style.textAlign=r.align;e.style.columnCount=columnsFor(r)
   bar.querySelectorAll('[data-key]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.key==="cols"?columnsFor(r):r[b.dataset.key])===b.dataset.value))
   e.style.fontFamily='F'+(r.id||current.id);e.style.letterSpacing=r.ls+'em';e.style.lineHeight=r.lh;e.style.fontKerning=r.kern?'normal':'none'
-  e.style.fontFeatureSettings=['kern','liga','dlig'].map(tag=>'"'+tag+'" '+Number(r[tag])).join(',')
-  bar.querySelectorAll('[data-tag]').forEach(b=>b.setAttribute('aria-pressed',r[b.dataset.tag]))
+  e.style.fontFeatureSettings=['kern','liga','dlig',...(r.onum!=null||oldFigures()?['onum']:[])].map(tag=>'"'+tag+'" '+Number(tag==="onum"?oldFigures():r[tag])).join(',')
+  bar.querySelectorAll('[data-tag]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tag==='onum'?oldFigures():r[b.dataset.tag]))
   if(r.z){
    const shownSize=phrases.some(p=>p[1]===r.t)&&!r.reading?Math.min(r.z,Math.round(innerWidth*.097)):r.z
    e.style.fontSize=shownSize+'px';pixels.textContent=shownSize+'px'
@@ -615,7 +616,7 @@ function measureGlyphFrame(font,rows){
 let drawingVersion='',mergedDrawings=null
 async function loadMergedDrawings(id){
  const font=data.items.find(f=>f.id===id)
- return font.live?fetch('./merged.json?v=07a292a8').then(r=>r.json()):LocalFonts.merge(font.rows)
+ return font.live?fetch('./merged.json?v=8e06cfe7').then(r=>r.json()):LocalFonts.merge(font.rows)
 }
 function showConstruction(svgNode,name,scale){
  const outline=svgNode.querySelector('path')
@@ -805,7 +806,7 @@ function theme(mode){
 }
 theme(localStorage.proofPalette||'white')
 async function start(){
- const font={id:'golgotha',url:'./Golgotha.otf?v=07a292a8',ext:'otf',name:'Golgotha',style:'Regular',upm:1000,live:true,rows:await fetch('./glyphs.json?v=07a292a8').then(r=>r.json())}
+ const font={id:'golgotha',url:'./Golgotha.otf?v=8e06cfe7',ext:'otf',name:'Golgotha',style:'Regular',upm:1000,live:true,rows:await fetch('./glyphs.json?v=8e06cfe7').then(r=>r.json())}
  data={items:[font],current:font.id}
  for(const row of rows)delete row.id
  await show(font.id)
