@@ -454,7 +454,7 @@ function render(){
   reflectText();apply()
  }
  const oldFigures=()=>r.onum??Boolean((r.id||current.id)==='golgotha')
-  for(let tag of ['kern','liga','dlig','onum']){let b=btn(bar,tag,()=>{r[tag]=!(tag==="onum"?oldFigures():r[tag]);apply()});b.dataset.tag=tag;if(tag==='onum')b.title='Old-style numerals'}
+  for(let tag of ['kern','liga','dlig','onum','tnum']){let b=btn(bar,tag,()=>{r[tag]=!(tag==="onum"?oldFigures():r[tag]);apply()});b.dataset.tag=tag;if(tag==='onum')b.title='Old-style numerals';if(tag==='tnum')b.title='Tabular numerals'}
  btn(bar,'Fit',()=>{r.z=null;apply();sortSpecimens()})
  btn(bar,'＋',()=>{rows.splice(i+1,0,{...r});save();render()}).title='Duplicate row'
  btn(bar,'×',()=>{rows.splice(i,1);save();render()}).title='Remove row'
@@ -507,8 +507,8 @@ function render(){
   e.style.textAlign=r.align;e.style.columnCount=columnsFor(r)
   bar.querySelectorAll('[data-key]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.key==="cols"?columnsFor(r):r[b.dataset.key])===b.dataset.value))
   e.style.fontFamily='F'+(r.id||current.id);e.style.letterSpacing=r.ls+'em';e.style.lineHeight=r.lh;e.style.fontKerning=r.kern?'normal':'none'
-  e.style.fontFeatureSettings=['kern','liga','dlig',...(r.onum!=null||oldFigures()?['onum']:[])].map(tag=>'"'+tag+'" '+Number(tag==="onum"?oldFigures():r[tag])).join(',')
-  bar.querySelectorAll('[data-tag]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tag==='onum'?oldFigures():r[b.dataset.tag]))
+  e.style.fontFeatureSettings=['kern','liga','dlig',...(r.onum!=null||oldFigures()?['onum']:[]),...(r.tnum!=null?['tnum']:[])].map(tag=>'"'+tag+'" '+Number(tag==="onum"?oldFigures():r[tag])).join(',')
+  bar.querySelectorAll('[data-tag]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tag==='onum'?oldFigures():Boolean(r[b.dataset.tag])))
   if(r.z){
    const shownSize=phrases.some(p=>p[1]===r.t)&&!r.reading?Math.min(r.z,Math.round(innerWidth*.097)):r.z
    e.style.fontSize=shownSize+'px';pixels.textContent=shownSize+'px'
@@ -545,12 +545,14 @@ function fontCategories(rows){
  order.splice(order.indexOf('Numerals'),0,...scripts)
  order.splice(order.indexOf('Ligatures'),0,'Required ligatures','Contextual ligatures','Historical ligatures')
  order.splice(order.indexOf('Numerals'),0,'Small caps','Letter alternates','Alternates')
- order.splice(order.indexOf('Superscript'),0,'Old-style numerals','Lining numerals','Tabular numerals','Proportional numerals','Numerators','Denominators')
+ order.splice(order.indexOf('Superscript'),0,'Old-style numerals','Lining numerals','Tabular lining numerals','Tabular old-style numerals','Tabular numerals','Proportional numerals','Numerators','Denominators')
  return [...new Set([...order,...used])].filter(k=>used.includes(k))
 }
 const ligatureGroups=Object.fromEntries(tests.filter(([label])=>['Standard ligatures','Discretionary ligatures'].includes(label)).map(([label,text])=>[label,text.split(' ')]))
 const categoryCache=new WeakMap()
 function category(g){
+ if(/^(zero|one|two|three|four|five|six|seven|eight|nine)([.]onum)?[.]tnum$/.test(g[0]))
+  return g[0].includes('.onum.')?'Tabular old-style numerals':'Tabular lining numerals'
  if(!categoryCache.has(g))categoryCache.set(g,LocalFonts.classifyGlyph(g,referenceOrder))
  return categoryCache.get(g)
 }
@@ -616,7 +618,7 @@ function measureGlyphFrame(font,rows){
 let drawingVersion='',mergedDrawings=null
 async function loadMergedDrawings(id){
  const font=data.items.find(f=>f.id===id)
- return font.live?fetch('./merged.json?v=6bea7cc0').then(r=>r.json()):LocalFonts.merge(font.rows)
+ return font.live?fetch('./merged.json?v=52faf0e3').then(r=>r.json()):LocalFonts.merge(font.rows)
 }
 function showConstruction(svgNode,name,scale){
  const outline=svgNode.querySelector('path')
@@ -806,7 +808,7 @@ function theme(mode){
 }
 theme(localStorage.proofPalette||'white')
 async function start(){
- const font={id:'golgotha',url:'./Golgotha.otf?v=6bea7cc0',ext:'otf',name:'Golgotha',style:'Regular',upm:1000,live:true,rows:await fetch('./glyphs.json?v=6bea7cc0').then(r=>r.json())}
+ const font={id:'golgotha',url:'./Golgotha.otf?v=52faf0e3',ext:'otf',name:'Golgotha',style:'Regular',upm:1000,live:true,rows:await fetch('./glyphs.json?v=52faf0e3').then(r=>r.json())}
  data={items:[font],current:font.id}
  for(const row of rows)delete row.id
  await show(font.id)
