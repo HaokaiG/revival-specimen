@@ -545,7 +545,7 @@ function fontCategories(rows){
  order.splice(order.indexOf('Numerals'),0,...scripts)
  order.splice(order.indexOf('Ligatures'),0,'Required ligatures','Contextual ligatures','Historical ligatures')
  order.splice(order.indexOf('Numerals'),0,'Small caps','Letter alternates','Alternates')
- order.splice(order.indexOf('Numerals')+1,0,'Old-style numerals','Tabular numerals','Old-style tabular numerals')
+ order.splice(order.indexOf('Numerals')+1,0,'Old-style numerals','Tabular numerals','Tabular old-style numerals')
  order.splice(order.indexOf('Superscript'),0,'Numerators','Denominators')
  return [...new Set([...order,...used])].filter(k=>used.includes(k))
 }
@@ -558,7 +558,7 @@ function category(g){
    const name=g[0].toLowerCase(),tags=g[6]||[]
    const old=label==='Old-style numerals'||/onum|osf|oldstyle/.test(name)||tags.includes('onum')
    const tab=label==='Tabular numerals'||/tnum|[.]tf\b|tosf|tabular/.test(name)||tags.includes('tnum')
-   categoryCache.set(g,tab?(old?'Old-style tabular numerals':'Tabular numerals'):(old?'Old-style numerals':'Numerals'))
+   categoryCache.set(g,tab?(old?'Tabular old-style numerals':'Tabular numerals'):(old?'Old-style numerals':'Numerals'))
   }else categoryCache.set(g,label)
  }
  return categoryCache.get(g)
