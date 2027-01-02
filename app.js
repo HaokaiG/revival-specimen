@@ -545,7 +545,8 @@ function fontCategories(rows){
  order.splice(order.indexOf('Numerals'),0,...scripts)
  order.splice(order.indexOf('Ligatures'),0,'Required ligatures','Contextual ligatures','Historical ligatures')
  order.splice(order.indexOf('Numerals'),0,'Small caps','Letter alternates','Alternates')
- order.splice(order.indexOf('Superscript'),0,'Old-style numerals','Lining numerals','Tabular lining numerals','Tabular old-style numerals','Tabular numerals','Proportional numerals','Numerators','Denominators')
+ order.splice(order.indexOf('Numerals')+1,0,'Old-style numerals','Tabular numerals','Old-style tabular numerals')
+ order.splice(order.indexOf('Superscript'),0,'Numerators','Denominators')
  return [...new Set([...order,...used])].filter(k=>used.includes(k))
 }
 const ligatureGroups=Object.fromEntries(tests.filter(([label])=>['Standard ligatures','Discretionary ligatures'].includes(label)).map(([label,text])=>[label,text.split(' ')]))
@@ -553,7 +554,12 @@ const categoryCache=new WeakMap()
 function category(g){
  if(!categoryCache.has(g)){
   const label=LocalFonts.classifyGlyph(g,referenceOrder)
-  categoryCache.set(g,/^(Old-style|Lining|Tabular|Proportional) numerals$/.test(label)?'Numerals':label)
+  if(/^(?:(?:Old-style|Lining|Tabular|Proportional) )?numerals$/i.test(label)){
+   const name=g[0].toLowerCase(),tags=g[6]||[]
+   const old=label==='Old-style numerals'||/onum|osf|oldstyle/.test(name)||tags.includes('onum')
+   const tab=label==='Tabular numerals'||/tnum|[.]tf\b|tosf|tabular/.test(name)||tags.includes('tnum')
+   categoryCache.set(g,tab?(old?'Old-style tabular numerals':'Tabular numerals'):(old?'Old-style numerals':'Numerals'))
+  }else categoryCache.set(g,label)
  }
  return categoryCache.get(g)
 }
@@ -563,13 +569,6 @@ function rank(g,kind){
  const digit=g[8]?.base||g[0].split('.')[0]
  if(/numerals|numerators|denominators|superscript|subscript/i.test(kind)){
   const number='zero one two three four five six seven eight nine'.split(' ').findIndex(d=>digit.toLowerCase().startsWith(d))
-  if(kind==='Numerals'){
-   const name=g[0].toLowerCase(),tags=g[6]||[]
-   const old=/onum|osf|oldstyle/.test(name)||tags.includes('onum')
-   const tab=/tnum|[.]tf\b|tosf|tabular/.test(name)||tags.includes('tnum')
-   const value=number>=0?number:/^[0-9]$/.test(g[1]||digit)?Number(g[1]||digit):-1
-   if(value>=0)return (tab?20:0)+(old?10:0)+value
-  }
   if(number>=0)return number
   if(/^[0-9]$/.test(digit))return Number(digit)
  }
