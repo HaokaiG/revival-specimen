@@ -106,7 +106,8 @@ const readingProofs=[
  ['Travel journal',complete(bilingual[7][1],stories[2][1],stories[8][1],bilingual[3][1])]
 ]
 samples.splice(1,0,['Reading sizes',readingProofs])
-const numbersInText='At 6:45 on Friday, 28 September 1973, the first ferry left Pier 4 with 89 passengers, 16 bicycles and a piano. The crossing usually took 35 minutes, but a fog bank held us 2 miles offshore until 8:10. By then the café had sold 74 cups of coffee at 25¢ each and all 48 rolls. On the back of my ticket, No. 003817, I worked out that the coffee alone had brought in $18.50. My sister, aged 9, pointed out that I’d counted the captain twice. We reached the island at 8:52, just in time to see the No. 7 bus pull away. The next one was due at 11:20. A sign above the taxi stand offered a 10% discount for groups of 6 or more, so we found 4 other passengers and split the $12 fare. The piano went on ahead in a blue 1968 Ford.'
+const originalNumbersInText='At 6:45 on Friday, 28 September 1973, the first ferry left Pier 4 with 89 passengers, 16 bicycles and a piano. The crossing usually took 35 minutes, but a fog bank held us 2 miles offshore until 8:10. By then the café had sold 74 cups of coffee at 25¢ each and all 48 rolls. On the back of my ticket, No. 003817, I worked out that the coffee alone had brought in $18.50. My sister, aged 9, pointed out that I’d counted the captain twice. We reached the island at 8:52, just in time to see the No. 7 bus pull away. The next one was due at 11:20. A sign above the taxi stand offered a 10% discount for groups of 6 or more, so we found 4 other passengers and split the $12 fare. The piano went on ahead in a blue 1968 Ford.'
+const numbersInText=originalNumbersInText+' We caught up with it at 14 Harbour Street, where 3 men in shirtsleeves were measuring the door of the parish hall. The piano was 58 inches wide. The door measured 32. “Turn it sideways,” said my sister, who had been watching for about 45 seconds. By 9:35 she was sitting on the bench, working her way up the keyboard to find out which of the 88 keys still played. She got as far as 63 before the tuner arrived. He took a little green book from his pocket and showed us an entry dated 6 April 1948. He’d last tuned this very piano in Room 204 of the Grand Hotel, for a fee of $3.75. Inside the lid, in pencil, were his initials and a telephone number just 4 digits long. At noon the doors opened for the autumn fair. Admission was 50¢ for adults and free for children under 12. We had $1.80 between us, enough for 2 slices of apple pie and a strip of 5 raffle tickets, numbered 0466 to 0470. At 3:15 the vicar drew the winning ticket from a straw hat. My sister looked down at our strip, tore off No. 0469 and went up to collect first prize, a month of piano lessons.'
 const readingText=readingProofs.map(pair=>pair[1])
 const columnCount = px => ({24:2,18:3,16:1,14:3,12:2,10:3,8:2}[px]||1)
 const phrases=[
@@ -281,6 +282,7 @@ if(!localStorage.revivalThree18){
  localStorage.revivalThree18='1'
 }
 // Narrow windows use fewer columns until the reader chooses a count explicitly.
+for(const row of rows)if(row.t===originalNumbersInText)row.t=numbersInText
 const phoneView=matchMedia('(max-width: 619px)')
 function columnsFor(r){
  if(phoneView.matches)return 1
